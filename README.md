@@ -16,7 +16,7 @@ npm install
 npm start
 ```
 
-Abra <http://localhost:3009> para a página de demonstração, que gera o QR
+Abra <http://localhost:3010> para a página de demonstração, que gera o QR
 Code e mostra o payload destrinchado campo a campo.
 
 ---
@@ -36,7 +36,7 @@ GET /api/v1
 | `saida`   | não | `qr` (PNG 300×300, padrão) · `txt` (payload cru) · `json` (os dois) |
 
 ```bash
-curl "http://localhost:3009/api/v1?chave=email@exemplo.com&nome=Joao%20Silva&cidade=Sao%20Paulo&valor=10.00&saida=txt"
+curl "http://localhost:3010/api/v1?chave=email@exemplo.com&nome=Joao%20Silva&cidade=Sao%20Paulo&valor=10.00&saida=txt"
 ```
 
 Há também um endpoint de depuração, que devolve o payload já destrinchado:
@@ -51,7 +51,7 @@ você vê na hora o que foi parar dentro do payload.
 ### Usando de outra aplicação
 
 ```php
-$url = 'http://localhost:3009/api/v1'
+$url = 'http://localhost:3010/api/v1'
      . '?nome='   . urlencode($NomeRecebedor)
      . '&cidade=' . urlencode($Cidade)
      . '&saida=qr'

@@ -4,7 +4,7 @@ const QRCode = require('qrcode');
 const { gerarPayloadPix, lerPayload } = require('./pix');
 
 const app = express();
-const PORTA = process.env.PORT || 3009;
+const PORTA = process.env.PORT || 3010;
 
 // Chave fixa (opcional). Se definida, o servidor usa sempre esta chave e
 // ignora a que vier na URL — é o que impede alguém de trocar o parâmetro
