@@ -1,74 +1,58 @@
 /**
- * Roda o gerador sem subir servidor nenhum e imprime o resultado.
+ * Roda o gerador sem precisar de servidor:
  *
  *     node exemplo.js
- *
- * Serve para ver o payload nascendo e conferir campo a campo — é o ciclo
- * de depuração mais rápido que existe aqui: nada de gerar imagem, pegar o
- * celular, escanear e abrir o banco.
  */
 
-const { generatePixPayload, parsePayload } = require('./pix');
+const { gerarPayloadPix, lerPayload } = require('./pix');
 
-const BASE = {
+const RECEBEDOR = {
   chave: 'paloma@exemplo.com.br',
   nome: 'Paloma Macetko',
   cidade: 'Sao Paulo',
 };
 
-/** Imprime a árvore de campos TLV, com os aninhados indentados. */
-function mostrarCampos(campos, ind = '') {
-  for (const c of campos) {
-    console.log(`${ind}${c.id} (${String(c.len).padStart(2, '0')}) ${c.valor}`);
-    if (c.filhos) mostrarCampos(c.filhos, ind + '    ');
+function mostrar(titulo, dados) {
+  const payload = gerarPayloadPix(dados);
+  console.log('\n' + titulo);
+  console.log(payload);
+  return payload;
+}
+
+// Mostra os campos, indentando os que ficam dentro de outros.
+function mostrarCampos(campos, espaco = '') {
+  for (const campo of campos) {
+    const tamanho = String(campo.tamanho).padStart(2, '0');
+    console.log(`${espaco}${campo.id} (${tamanho}) ${campo.valor}`);
+    if (campo.dentro) mostrarCampos(campo.dentro, espaco + '    ');
   }
 }
 
-function bloco(titulo, args) {
-  const p = generatePixPayload(args);
-  console.log(`\n${titulo}`);
-  console.log(p);
-  console.log(`tamanho: ${p.length} | CRC: ${p.slice(-4)}`);
-  return p;
-}
+const payload = mostrar('1) chave de e-mail, com valor de R$ 10,00:',
+  { ...RECEBEDOR, valor: '10.00' });
 
-console.log('='.repeat(70));
-console.log('  Gerador de payload PIX estatico — exemplos');
-console.log('='.repeat(70));
+console.log('\n   os campos deste payload:');
+mostrarCampos(lerPayload(payload), '   ');
 
-const p1 = bloco('1) chave e-mail, valor fixo de R$ 10,00:', { ...BASE, valor: '10.00' });
+mostrar('2) sem valor — o pagador escolhe quanto pagar:', RECEBEDOR);
 
-console.log('\n   campos:');
-mostrarCampos(parsePayload(p1), '   ');
+mostrar('3) nome comprido: repare que ele é cortado em 25 letras:',
+  { ...RECEBEDOR, nome: 'Paloma Macetko Comercio de Software LTDA' });
 
-bloco('2) mesma coisa, sem valor (o pagador digita):', BASE);
+mostrar('4) chave de telefone: repare no +55 que foi acrescentado:',
+  { ...RECEBEDOR, chave: '(17) 99999-8888' });
 
-bloco('3) nome com acento e cidade longa (veja o corte):', {
-  ...BASE,
-  nome: 'Paloma Macetko Comercio de Software LTDA',
-  cidade: 'Sao Jose do Rio Preto',
-  valor: '1234,50',
-});
+mostrar('5) chave de CPF: também tem 11 dígitos, mas NÃO leva o +55:',
+  { ...RECEBEDOR, chave: '123.456.789-09' });
 
-bloco('4) chave de telefone — repare no +55 (E.164):', {
-  ...BASE,
-  chave: '(17) 99999-8888',
-  valor: '25,90',
-});
+console.log('\n\nO valor inválido não dá erro: o campo some e o QR Code');
+console.log('passa a aceitar qualquer quantia.\n');
 
-bloco('5) chave CPF — 11 digitos tambem, mas SEM +55:', {
-  ...BASE,
-  chave: '123.456.789-09',
-});
-
-console.log('\n' + '='.repeat(70));
-console.log('  A armadilha do valor: invalido nao da erro, some calado');
-console.log('='.repeat(70));
-
-for (const v of ['10', '10.5', '10,50', '0', ' ', 'abc']) {
-  const p = generatePixPayload({ ...BASE, valor: v });
-  const c54 = parsePayload(p).find((c) => c.id === '54');
-  console.log(`  valor=${JSON.stringify(v).padEnd(8)} -> campo 54: ${c54 ? c54.valor : '(AUSENTE — QR de valor livre)'}`);
+for (const valor of ['10', '10,50', '0', 'abc']) {
+  const campos = lerPayload(gerarPayloadPix({ ...RECEBEDOR, valor }));
+  const campoValor = campos.find((c) => c.id === '54');
+  const texto = campoValor ? `R$ ${campoValor.valor}` : 'sem valor definido';
+  console.log(`   valor "${valor}" -> ${texto}`);
 }
 
 console.log('');

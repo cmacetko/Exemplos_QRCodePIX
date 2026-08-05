@@ -130,8 +130,8 @@ form.addEventListener('submit', async (ev) => {
     const d = await (await fetch('/api/v1/debug?' + new URLSearchParams(dados))).json();
     const linhas = [];
     const anda = (cs, ind) => cs.forEach((c) => {
-      linhas.push(ind + c.id + ' (' + String(c.len).padStart(2, '0') + ') ' + c.valor);
-      if (c.filhos) anda(c.filhos, ind + '    ');
+      linhas.push(ind + c.id + ' (' + String(c.tamanho).padStart(2, '0') + ') ' + c.valor);
+      if (c.dentro) anda(c.dentro, ind + '    ');
     });
     anda(d.campos, '');
 

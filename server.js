@@ -1,124 +1,100 @@
 const express = require('express');
 const path = require('path');
 const QRCode = require('qrcode');
-const { generatePixPayload, parsePayload } = require('./pix');
+const { gerarPayloadPix, lerPayload } = require('./pix');
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORTA = process.env.PORT || 3009;
 
-// Chave fixa do servidor (opcional). Quando definida, o endpoint IGNORA a
-// chave enviada pelo cliente e usa sempre esta — é assim que você expõe a
-// API na internet sem deixar alguém redirecionar a cobrança para a chave
-// dele. Sem ela, a chave vem da query string (bom só para uso interno).
+// Chave fixa (opcional). Se definida, o servidor usa sempre esta chave e
+// ignora a que vier na URL — é o que impede alguém de trocar o parâmetro
+// e receber o pagamento na conta dele.
 const CHAVE_FIXA = process.env.PIX_CHAVE || '';
 
-// CORS — permite requisições de qualquer origem
+// Libera o acesso a partir de qualquer site.
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.set('Access-Control-Allow-Headers', '*');
-
-  // Responde imediatamente ao preflight
   if (req.method === 'OPTIONS') return res.sendStatus(204);
-
   next();
 });
 
+// Serve a página de demonstração.
 app.use(express.static(path.join(__dirname, 'publico')));
 
-const qrOptions = {
-  errorCorrectionLevel: 'M',
-  type: 'png',
-  // margin é a "quiet zone": a borda branca que o leitor usa para achar
-  // onde o código começa. QR colado no fundo, principalmente impresso,
-  // vira QR que não lê.
-  margin: 2,
+const opcoesQrCode = {
   width: 300,
-  color: {
-    dark: '#000000',
-    light: '#ffffff',
-  },
+  margin: 2, // a borda branca que o leitor usa para achar o código
 };
 
 /**
  * GET /api/v1
- * Parâmetros: nome, cidade, chave, valor, saida
  *
- * saida=qr   → imagem PNG (padrão)
- * saida=txt  → texto do payload PIX
- * saida=json → JSON com o payload e o QR Code (data URL base64) juntos
+ * Parâmetros: chave, nome, cidade, valor (opcional) e saida.
+ *
+ *   saida=qr   imagem PNG (padrão)
+ *   saida=txt  o texto do payload
+ *   saida=json os dois juntos
  */
 app.get('/api/v1', async (req, res) => {
   const { nome, cidade, valor, saida = 'qr' } = req.query;
   const chave = CHAVE_FIXA || req.query.chave;
 
-  if (!chave) return res.status(400).json({ erro: 'Parâmetro "chave" é obrigatório' });
-  if (!nome) return res.status(400).json({ erro: 'Parâmetro "nome" é obrigatório' });
-  if (!cidade) return res.status(400).json({ erro: 'Parâmetro "cidade" é obrigatório' });
+  if (!chave) return res.status(400).json({ erro: 'Informe a chave' });
+  if (!nome) return res.status(400).json({ erro: 'Informe o nome' });
+  if (!cidade) return res.status(400).json({ erro: 'Informe a cidade' });
 
   try {
-    const payload = generatePixPayload({ chave, nome, cidade, valor });
+    const payload = gerarPayloadPix({ chave, nome, cidade, valor });
 
     if (saida === 'txt') {
       return res.type('text/plain').send(payload);
     }
 
+    // no-store é importante: sem isso, um cache pelo caminho poderia
+    // entregar ao próximo cliente o QR Code da cobrança anterior.
+    res.set('Cache-Control', 'no-store');
+
     if (saida === 'json') {
-      // Retorna payload + QR Code (data URL base64) juntos
-      const qrDataUrl = await QRCode.toDataURL(payload, qrOptions);
-      res.set('Cache-Control', 'no-store');
-      return res.json({ payload, qrcode: qrDataUrl });
+      const imagem = await QRCode.toDataURL(payload, opcoesQrCode);
+      return res.json({ payload, qrcode: imagem });
     }
 
-    // Gera QR Code como buffer PNG
-    const pngBuffer = await QRCode.toBuffer(payload, qrOptions);
+    const imagem = await QRCode.toBuffer(payload, opcoesQrCode);
+    res.type('png').send(imagem);
 
-    res.set('Content-Type', 'image/png');
-    // no-store é o detalhe mais importante daqui: a URL só muda na query
-    // string, então um cache no caminho poderia entregar ao próximo cliente
-    // o QR Code da cobrança anterior — com o valor ou a chave de outra pessoa.
-    res.set('Cache-Control', 'no-store');
-    return res.send(pngBuffer);
-
-  } catch (err) {
-    return res.status(500).json({ erro: err.message });
+  } catch (erro) {
+    res.status(500).json({ erro: erro.message });
   }
 });
 
 /**
- * GET /api/v1/debug — devolve o payload destrinchado campo a campo.
+ * GET /api/v1/debug
  *
- * É a ferramenta que economiza o ciclo "gera QR, pega o celular, escaneia,
- * abre o banco": aqui você vê exatamente o que foi parar dentro do payload.
+ * Mostra o payload separado campo a campo — bem mais rápido que gerar a
+ * imagem e escanear só para ver o que entrou no QR Code.
  */
 app.get('/api/v1/debug', (req, res) => {
   const { nome, cidade, valor } = req.query;
   const chave = CHAVE_FIXA || req.query.chave;
 
-  if (!chave) return res.status(400).json({ erro: 'Parâmetro "chave" é obrigatório' });
-  if (!nome) return res.status(400).json({ erro: 'Parâmetro "nome" é obrigatório' });
-  if (!cidade) return res.status(400).json({ erro: 'Parâmetro "cidade" é obrigatório' });
+  if (!chave || !nome || !cidade) {
+    return res.status(400).json({ erro: 'Informe chave, nome e cidade' });
+  }
 
   try {
-    const payload = generatePixPayload({ chave, nome, cidade, valor });
-    return res.json({
+    const payload = gerarPayloadPix({ chave, nome, cidade, valor });
+    res.json({
       payload,
       tamanho: payload.length,
       crc: payload.slice(-4),
-      campos: parsePayload(payload),
+      campos: lerPayload(payload),
     });
-  } catch (err) {
-    return res.status(500).json({ erro: err.message });
+  } catch (erro) {
+    res.status(500).json({ erro: erro.message });
   }
 });
 
-if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`QR Code PIX API rodando em http://localhost:${PORT}`);
-    console.log(`Demo:    http://localhost:${PORT}/`);
-    console.log(`Exemplo: http://localhost:${PORT}/api/v1?chave=email@exemplo.com&nome=Joao%20Silva&cidade=Sao%20Paulo&valor=10.00&saida=qr`);
-    if (CHAVE_FIXA) console.log(`Chave fixa do servidor ativa (PIX_CHAVE): ${CHAVE_FIXA}`);
-  });
-}
-
-module.exports = app;
+app.listen(PORTA, () => {
+  console.log(`Rodando em http://localhost:${PORTA}`);
+  if (CHAVE_FIXA) console.log(`Usando a chave fixa: ${CHAVE_FIXA}`);
+});

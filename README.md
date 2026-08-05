@@ -16,7 +16,7 @@ npm install
 npm start
 ```
 
-Abra <http://localhost:3001> para a página de demonstração, que gera o QR
+Abra <http://localhost:3009> para a página de demonstração, que gera o QR
 Code e mostra o payload destrinchado campo a campo.
 
 Para ver o gerador funcionando sem subir servidor nenhum:
@@ -42,7 +42,7 @@ GET /api/v1
 | `saida`   | não | `qr` (PNG 300×300, padrão) · `txt` (payload cru) · `json` (os dois) |
 
 ```bash
-curl "http://localhost:3001/api/v1?chave=email@exemplo.com&nome=Joao%20Silva&cidade=Sao%20Paulo&valor=10.00&saida=txt"
+curl "http://localhost:3009/api/v1?chave=email@exemplo.com&nome=Joao%20Silva&cidade=Sao%20Paulo&valor=10.00&saida=txt"
 ```
 
 Há também um endpoint de depuração, que devolve o payload já destrinchado:
@@ -57,7 +57,7 @@ você vê na hora o que foi parar dentro do payload.
 ### Usando de outra aplicação
 
 ```php
-$url = 'http://localhost:3001/api/v1'
+$url = 'http://localhost:3009/api/v1'
      . '?nome='   . urlencode($NomeRecebedor)
      . '&cidade=' . urlencode($Cidade)
      . '&saida=qr'
@@ -140,7 +140,7 @@ comentada no ponto do código onde importa.
 
 **1. Telefone precisa de `+55`.** O BACEN exige E.164. Sem o prefixo, ou
 com a máscara do formulário (`(17) 99999-8888`), o QR é lido e recusado.
-O `normalizeChave()` resolve.
+A função `ajustarChave()` resolve.
 
 **2. Onze dígitos são ambíguos.** Celular e CPF têm o mesmo comprimento.
 Só o `9` logo depois do DDD separa os dois — classificar errado gera um
@@ -148,7 +148,7 @@ CPF fantasiado de telefone.
 
 **3. Valor inválido some calado.** `valor=abc`, `" "` ou `0` **não geram
 erro**: o campo 54 é omitido e o QR vira "pague o quanto quiser". Se o
-valor for obrigatório na sua aplicação, use o `validarValor()`.
+valor for obrigatório na sua aplicação, confira antes de gerar o QR Code.
 
 **4. Sanitize decompõe antes de filtrar.** `normalize('NFD')` primeiro,
 remoção dos diacríticos depois. Invertendo, "João" viraria "Joo".
@@ -179,7 +179,6 @@ pix.js               gerador do payload (sem dependências)
 server.js            endpoints Express
 exemplo.js           roda o gerador e imprime a saída
 publico/index.html   página de demonstração
-openapi.json         especificação OpenAPI 3.0 dos endpoints
 ```
 
 ## Licença

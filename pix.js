@@ -1,197 +1,156 @@
 /**
- * Gerador de Payload PIX estático (padrão EMV QR Code - BACEN)
+ * Gerador de payload PIX estático (padrão EMV QR Code do BACEN).
  *
- * O payload é uma sequência de blocos TLV (Tag-Length-Value):
+ * O payload é uma sequência de blocos no formato:
  *
  *     ID (2 dígitos) + TAMANHO (2 dígitos) + VALOR
  *
- * Não há separador entre os campos: cada bloco declara quantos caracteres
- * ocupa, e o próximo começa exatamente ali. O último campo (63) é um CRC16
- * calculado sobre todo o restante do payload.
+ * Sem separador: cada bloco diz quantos caracteres ocupa, e o próximo
+ * começa logo em seguida. O último bloco (63) é um checksum de tudo.
  */
 
-/**
- * CRC16-CCITT (FALSE): polinômio 0x1021, valor inicial 0xFFFF.
- *
- * O resultado sai como 4 dígitos hexadecimais maiúsculos, concatenados ao
- * final do payload.
- */
-function crc16(str) {
+/** Monta um bloco. O tamanho tem SEMPRE 2 dígitos: "03", nunca "3". */
+function emv(id, valor) {
+  const tamanho = valor.length.toString().padStart(2, '0');
+  return id + tamanho + valor;
+}
+
+/** Calcula o CRC16-CCITT exigido pelo padrão. */
+function crc16(texto) {
   let crc = 0xFFFF;
-  const buf = Buffer.from(str, 'utf8');
-  for (let i = 0; i < buf.length; i++) {
-    crc ^= buf[i] << 8;
+  const bytes = Buffer.from(texto, 'utf8');
+
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] << 8;
     for (let j = 0; j < 8; j++) {
       crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
-      // Máscara obrigatória: em JavaScript `<<` opera em 32 bits, então sem
-      // ela os bits escapam da faixa de 16 e o resultado sai errado. Em C o
-      // uint16_t truncava sozinho — este é o bug clássico ao portar CRC.
-      crc &= 0xFFFF;
+      crc &= 0xFFFF; // sem isto o número cresce além de 16 bits e sai errado
     }
   }
-  // padStart: um CRC como 0x0D10 viraria "d10" (3 chars) e quebraria o
-  // tamanho declarado de 4. Acontece em 1 payload a cada 16.
+
+  // padStart: um CRC como 0x0D10 viraria "D10" (3 dígitos) e quebraria o
+  // tamanho declarado de 4.
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 
 /**
- * Monta um bloco TLV. O tamanho tem SEMPRE dois dígitos: um valor de 3
- * caracteres é "03", nunca "3" — senão o leitor conta errado daí em diante.
- */
-function emv(id, value) {
-  const len = value.length.toString().padStart(2, '0');
-  return `${id}${len}${value}`;
-}
-
-/**
- * Remove o que o BACEN não aceita em nome e cidade, e trunca no limite.
+ * Prepara nome e cidade: o padrão só aceita letras, números e espaço.
  *
- * A ordem das operações importa: `normalize('NFD')` decompõe "ã" em "a" +
- * til, e só então a faixa de diacríticos é removida — o que preserva a
- * letra. Invertendo, o filtro alfanumérico comeria o "ã" inteiro e "João"
- * viraria "Joo".
+ * A ordem importa. O `normalize('NFD')` separa o "ã" em "a" + til, e só
+ * então o til é removido — preservando a letra. Ao contrário, o filtro
+ * comeria o "ã" inteiro e "João" viraria "Joo".
  */
-function sanitize(str, maxLen) {
-  return str
+function limpar(texto, tamanhoMaximo) {
+  return texto
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '') // remove acentos
-    .replace(/[^a-zA-Z0-9 ]/g, '')   // só alfanumérico e espaço
-    .replace(/\s+/g, ' ')            // colapsa espaços múltiplos em um só
+    .replace(/[\u0300-\u036f]/g, '') // tira os acentos
+    .replace(/[^a-zA-Z0-9 ]/g, '')   // só letras, números e espaço
+    .replace(/\s+/g, ' ')            // espaços repetidos viram um só
     .trim()
-    .substring(0, maxLen);
+    .substring(0, tamanhoMaximo);
 }
 
 /**
- * Normaliza a chave PIX.
+ * Ajusta a chave PIX.
  *
- * Telefones devem estar no formato E.164 (+55DDDNNNNNNNN). O BACEN não
- * reconhece a chave de telefone sem o prefixo internacional, o que faz o
- * banco recusar o QR Code mesmo com CRC válido.
+ * Telefone precisa do código do país (+55), senão o banco recusa o QR
+ * Code mesmo estando tudo certo. O problema é distinguir um celular de um
+ * CPF: os dois têm 11 dígitos. A pista é o "9" logo depois do DDD.
  */
-function normalizeChave(chave) {
-  const k = chave.trim();
+function ajustarChave(chave) {
+  const texto = chave.trim();
 
-  // E-mail ou chave aleatória (UUID) contêm letras: mantém como está.
-  // (telefone/CPF/CNPJ são compostos só por dígitos e símbolos de máscara)
-  if (/[a-zA-Z]/.test(k)) return k;
+  // E-mail e chave aleatória têm letras: já estão prontos.
+  if (/[a-zA-Z]/.test(texto)) return texto;
 
-  // Já em formato E.164: mantém.
-  if (k.startsWith('+')) return k;
+  // Já veio com o +55.
+  if (texto.startsWith('+')) return texto;
 
-  const digits = k.replace(/\D/g, '');
+  const digitos = texto.replace(/\D/g, '');
 
-  // Telefone já com código do país (12-13 dígitos iniciando em 55): adiciona +
-  if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
-    return `+${digits}`;
+  // Já tem o 55 na frente, só falta o "+".
+  if ((digitos.length === 12 || digitos.length === 13) && digitos.startsWith('55')) {
+    return '+' + digitos;
   }
 
-  // Celular brasileiro: 11 dígitos com o 9º dígito = '9' (DDD + 9XXXXXXXX).
-  // Isso o distingue de um CPF (que também tem 11 dígitos).
-  if (digits.length === 11 && digits[2] === '9') {
-    return `+55${digits}`;
+  // Celular: 11 dígitos com "9" na terceira posição (DDD + 9XXXXXXXX).
+  if (digitos.length === 11 && digitos[2] === '9') {
+    return '+55' + digitos;
   }
 
-  // Telefone fixo: 10 dígitos (DDD + 8 dígitos).
-  if (digits.length === 10) {
-    return `+55${digits}`;
+  // Telefone fixo: 10 dígitos.
+  if (digitos.length === 10) {
+    return '+55' + digitos;
   }
 
-  // CPF (11) / CNPJ (14) ou qualquer outro formato: mantém os dígitos.
-  return digits || k;
+  // CPF, CNPJ ou qualquer outro: fica como está.
+  return digitos || texto;
 }
 
 /**
- * Monta o payload PIX estático completo, já com o CRC.
+ * Monta o payload completo.
  *
- * Atenção ao campo 54 (valor): ele é OPCIONAL. Um valor inválido — texto,
- * vazio ou <= 0 — faz o campo ser omitido em silêncio, gerando um QR de
- * valor livre em vez de erro. Se o valor for obrigatório na sua aplicação,
- * valide antes de chamar esta função (veja `validarValor` abaixo).
+ * Cuidado com o valor: ele é opcional. Se vier algo inválido (texto,
+ * vazio ou zero), o campo simplesmente não entra e o QR Code passa a
+ * aceitar qualquer quantia — sem dar erro nenhum.
  */
-function generatePixPayload({ chave, nome, cidade, valor }) {
+function gerarPayloadPix({ chave, nome, cidade, valor }) {
   if (!chave) throw new Error('Chave PIX é obrigatória');
   if (!nome) throw new Error('Nome do recebedor é obrigatório');
   if (!cidade) throw new Error('Cidade é obrigatória');
 
-  const nomeSanitizado = sanitize(nome, 25);
-  const cidadeSanitizada = sanitize(cidade, 15);
+  // Campo 26: identificador do PIX + a chave, um bloco dentro do outro.
+  const dadosDaConta = emv('26',
+    emv('00', 'br.gov.bcb.pix') +
+    emv('01', ajustarChave(chave))
+  );
 
-  // ID 26 - Merchant Account Information (PIX)
-  const gui = emv('00', 'br.gov.bcb.pix');
-  const chaveEmv = emv('01', normalizeChave(chave));
-  const merchantInfo = emv('26', gui + chaveEmv);
-
-  // ID 54 - Valor (opcional)
-  let valorEmv = '';
+  // Campo 54: o valor, se houver.
+  let campoValor = '';
   if (valor) {
-    const num = parseFloat(String(valor).replace(',', '.'));
-    if (!isNaN(num) && num > 0) {
-      valorEmv = emv('54', num.toFixed(2));
+    const numero = parseFloat(String(valor).replace(',', '.'));
+    if (!isNaN(numero) && numero > 0) {
+      campoValor = emv('54', numero.toFixed(2));
     }
   }
 
-  // ID 62 - Additional Data (txid obrigatório, usar "***" para genérico)
-  const additionalData = emv('62', emv('05', '***'));
-
   const payload =
-    emv('00', '01') +              // Payload Format Indicator
-    merchantInfo +                 // Merchant Account Information
-    emv('52', '0000') +            // MCC
-    emv('53', '986') +             // Moeda BRL
-    valorEmv +                     // Valor (se informado)
-    emv('58', 'BR') +              // País
-    emv('59', nomeSanitizado) +    // Nome recebedor
-    emv('60', cidadeSanitizada) +  // Cidade
-    additionalData +               // Additional Data
-    '6304';                        // CRC placeholder
+    emv('00', '01') +                     // versão do formato
+    dadosDaConta +                        // chave PIX
+    emv('52', '0000') +                   // categoria (nenhuma)
+    emv('53', '986') +                    // moeda: real
+    campoValor +                          // valor (opcional)
+    emv('58', 'BR') +                     // país
+    emv('59', limpar(nome, 25)) +         // nome do recebedor
+    emv('60', limpar(cidade, 15)) +       // cidade
+    emv('62', emv('05', '***')) +         // identificador da cobrança
+    '6304';                               // início do checksum
 
   return payload + crc16(payload);
 }
 
 /**
- * Converte o valor para número, lançando erro se for inválido.
- *
- * Use quando o valor for OBRIGATÓRIO na sua aplicação — o
- * `generatePixPayload` engole valores inválidos de propósito, para permitir
- * o QR de valor livre.
+ * Separa o payload em campos, para conferir o que foi gerado.
+ * Útil para entender o formato e para achar erro.
  */
-function validarValor(valor) {
-  const num = parseFloat(String(valor).replace(',', '.'));
-  if (isNaN(num) || num <= 0) {
-    throw new Error(`Valor inválido: ${JSON.stringify(valor)}`);
-  }
-  return num;
-}
-
-/**
- * Percorre um payload EMV e devolve os campos em árvore. Ferramenta de
- * depuração: se sobrar caractere solto ou aparecer lixo no meio, algum
- * campo declarou o tamanho errado — e o ponto onde a bagunça começa é o
- * campo culpado.
- */
-function parsePayload(str) {
+function lerPayload(payload) {
   const campos = [];
   let i = 0;
-  while (i < str.length) {
-    const id = str.substr(i, 2);
-    const len = parseInt(str.substr(i + 2, 2), 10);
-    if (isNaN(len)) throw new Error(`Tamanho inválido na posição ${i + 2}`);
-    const valor = str.substr(i + 4, len);
-    const campo = { id, len, valor };
-    // 26 e 62 carregam blocos TLV aninhados
-    if (id === '26' || id === '62') campo.filhos = parsePayload(valor);
+
+  while (i < payload.length) {
+    const id = payload.substr(i, 2);
+    const tamanho = parseInt(payload.substr(i + 2, 2), 10);
+    const valor = payload.substr(i + 4, tamanho);
+
+    const campo = { id, tamanho, valor };
+    // Os campos 26 e 62 têm outros campos dentro deles.
+    if (id === '26' || id === '62') campo.dentro = lerPayload(valor);
+
     campos.push(campo);
-    i += 4 + len;
+    i += 4 + tamanho;
   }
+
   return campos;
 }
 
-module.exports = {
-  generatePixPayload,
-  parsePayload,
-  validarValor,
-  crc16,
-  emv,
-  sanitize,
-  normalizeChave,
-};
+module.exports = { gerarPayloadPix, lerPayload };
