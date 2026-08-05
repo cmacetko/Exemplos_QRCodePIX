@@ -19,12 +19,6 @@ npm start
 Abra <http://localhost:3009> para a página de demonstração, que gera o QR
 Code e mostra o payload destrinchado campo a campo.
 
-Para ver o gerador funcionando sem subir servidor nenhum:
-
-```bash
-npm run exemplo
-```
-
 ---
 
 ## O endpoint
@@ -109,7 +103,7 @@ ID (2 dígitos) + TAMANHO (2 dígitos) + VALOR
 | 62 | Dados adicionais | txid `***` (aninhado) |
 | 63 | CRC16 | checksum, sempre o último |
 
-Saída real de `npm run exemplo`:
+Um payload real, com os campos separados:
 
 ```
 00020126430014br.gov.bcb.pix0121paloma@exemplo.com.br5204000053039865405
@@ -177,9 +171,12 @@ dinâmico, via API do seu banco ou de um PSP.
 ```
 pix.js               gerador do payload (sem dependências)
 server.js            endpoints Express
-exemplo.js           roda o gerador e imprime a saída
 publico/index.html   página de demonstração
 ```
+
+A pasta `publico/` é servida como arquivo estático pelo Express, na linha
+`app.use(express.static(...))` do `server.js` — por isso o `index.html`
+responde na raiz (`/`), e não em `/publico/index.html`.
 
 ## Licença
 

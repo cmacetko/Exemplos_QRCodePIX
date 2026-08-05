@@ -5,8 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js",
-    "exemplo": "node exemplo.js"
+    "dev": "node --watch server.js"
   },
   "keywords": ["pix", "qrcode", "emv", "bacen", "nodejs", "express"],
   "license": "MIT",
