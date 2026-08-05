@@ -1,0 +1,336 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "Exemplos QR Code PIX",
+        "description": "API que gera QR Code PIX estático seguindo o padrão EMV QR Code Merchant Presented Mode definido pelo BACEN. Recebe a chave PIX, nome e cidade do recebedor e retorna a imagem PNG do QR Code, o payload EMV bruto ou ambos em JSON.\n\nAcentos e caracteres especiais são removidos automaticamente do nome (máx. 25 caracteres) e da cidade (máx. 15 caracteres), conforme exigido pelo BACEN. Chaves de telefone são normalizadas para o formato E.164 (+55DDDNNNNNNNN).",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "http://localhost:3001",
+            "description": "Servidor local"
+        }
+    ],
+    "paths": {
+        "/api/v1": {
+            "get": {
+                "operationId": "gerarQrCodePix",
+                "summary": "Gera um QR Code PIX estático",
+                "description": "Gera o payload PIX (padrão EMV) a partir dos dados do recebedor e retorna, conforme o parâmetro `saida`, a imagem PNG do QR Code, o texto do payload EMV, ou um JSON contendo ambos.",
+                "tags": [
+                    "PIX"
+                ],
+                "parameters": [
+                    {
+                        "name": "chave",
+                        "in": "query",
+                        "required": true,
+                        "description": "Chave PIX do recebedor. Pode ser CPF, CNPJ, e-mail, telefone ou chave aleatória (UUID). Telefones são normalizados para o formato E.164 (+55DDDNNNNNNNN).",
+                        "schema": {
+                            "type": "string",
+                            "example": "email@exemplo.com"
+                        }
+                    },
+                    {
+                        "name": "nome",
+                        "in": "query",
+                        "required": true,
+                        "description": "Nome do recebedor. Acentos e caracteres especiais são removidos e o valor é truncado em 25 caracteres após a sanitização.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 25,
+                            "example": "Joao Silva"
+                        }
+                    },
+                    {
+                        "name": "cidade",
+                        "in": "query",
+                        "required": true,
+                        "description": "Cidade do recebedor. Acentos e caracteres especiais são removidos e o valor é truncado em 15 caracteres após a sanitização.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 15,
+                            "example": "Sao Paulo"
+                        }
+                    },
+                    {
+                        "name": "valor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Valor fixo da cobrança em reais. Aceita ponto ou vírgula como separador decimal (ex.: `10.50` ou `10,50`). Se omitido, o pagador informa o valor no momento do pagamento. Valores não numéricos ou menores/iguais a zero são ignorados.",
+                        "schema": {
+                            "type": "string",
+                            "example": "10.50"
+                        }
+                    },
+                    {
+                        "name": "saida",
+                        "in": "query",
+                        "required": false,
+                        "description": "Formato de saída da resposta:\n- `qr` (padrão): imagem PNG 300×300px do QR Code\n- `txt`: string do payload EMV bruto\n- `json`: objeto com o payload EMV e o QR Code em data URL base64",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "qr",
+                                "txt",
+                                "json"
+                            ],
+                            "default": "qr"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "QR Code gerado com sucesso. O formato do corpo depende do parâmetro `saida`.",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Definido como `no-store` para as saídas `qr` e `json`, evitando cache de QR Codes com valores diferentes.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "no-store"
+                                }
+                            }
+                        },
+                        "content": {
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary",
+                                    "description": "Imagem PNG 300×300px do QR Code (saida=qr, padrão). Pronta para uso direto em `<img src=\"...\">`."
+                                }
+                            },
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string",
+                                    "description": "Payload EMV bruto (saida=txt).",
+                                    "example": "00020126360014br.gov.bcb.pix0114email@exemplo.com52040000530398654041050580214Joao Silva60095Sao Paulo62070503***6304ABCD"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RespostaJson"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Parâmetro obrigatório ausente (`chave`, `nome` ou `cidade`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Erro"
+                                },
+                                "examples": {
+                                    "chaveAusente": {
+                                        "value": {
+                                            "erro": "Parâmetro \"chave\" é obrigatório"
+                                        }
+                                    },
+                                    "nomeAusente": {
+                                        "value": {
+                                            "erro": "Parâmetro \"nome\" é obrigatório"
+                                        }
+                                    },
+                                    "cidadeAusente": {
+                                        "value": {
+                                            "erro": "Parâmetro \"cidade\" é obrigatório"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Erro interno ao gerar o payload ou o QR Code.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Erro"
+                                },
+                                "example": {
+                                    "erro": "Chave PIX é obrigatória"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/debug": {
+            "get": {
+                "operationId": "depurarPayloadPix",
+                "summary": "Devolve o payload destrinchado campo a campo",
+                "description": "Monta o payload PIX e o retorna já dividido em blocos TLV, com os campos aninhados (26 e 62) expandidos. Ferramenta de depuração: evita o ciclo de gerar a imagem, escanear e abrir o banco só para descobrir o que foi parar dentro do QR Code.",
+                "tags": [
+                    "PIX"
+                ],
+                "parameters": [
+                    {
+                        "name": "chave",
+                        "in": "query",
+                        "required": true,
+                        "description": "Chave PIX do recebedor.",
+                        "schema": {
+                            "type": "string",
+                            "example": "email@exemplo.com"
+                        }
+                    },
+                    {
+                        "name": "nome",
+                        "in": "query",
+                        "required": true,
+                        "description": "Nome do recebedor.",
+                        "schema": {
+                            "type": "string",
+                            "example": "Joao Silva"
+                        }
+                    },
+                    {
+                        "name": "cidade",
+                        "in": "query",
+                        "required": true,
+                        "description": "Cidade do recebedor.",
+                        "schema": {
+                            "type": "string",
+                            "example": "Sao Paulo"
+                        }
+                    },
+                    {
+                        "name": "valor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Valor fixo da cobranca. Aceita ponto ou virgula.",
+                        "schema": {
+                            "type": "string",
+                            "example": "10.00"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Payload gerado e destrinchado.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RespostaDebug"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Parametro obrigatorio ausente.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Erro"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "RespostaJson": {
+                "type": "object",
+                "description": "Resposta da saída `saida=json`.",
+                "required": [
+                    "payload",
+                    "qrcode"
+                ],
+                "properties": {
+                    "payload": {
+                        "type": "string",
+                        "description": "String do payload EMV PIX (incluindo o CRC16).",
+                        "example": "00020126360014br.gov.bcb.pix0114email@exemplo.com52040000530398654041050580214Joao Silva60095Sao Paulo62070503***6304ABCD"
+                    },
+                    "qrcode": {
+                        "type": "string",
+                        "description": "Imagem do QR Code como data URL base64 (PNG). Pronta para uso em `<img src=\"...\">`.",
+                        "example": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
+                    }
+                }
+            },
+            "Erro": {
+                "type": "object",
+                "description": "Corpo de resposta de erro.",
+                "required": [
+                    "erro"
+                ],
+                "properties": {
+                    "erro": {
+                        "type": "string",
+                        "description": "Mensagem descritiva do erro.",
+                        "example": "Parâmetro \"chave\" é obrigatório"
+                    }
+                }
+            },
+            "CampoEmv": {
+                "type": "object",
+                "description": "Um bloco TLV do payload.",
+                "required": [
+                    "id",
+                    "len",
+                    "valor"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "ID do campo (2 digitos).",
+                        "example": "59"
+                    },
+                    "len": {
+                        "type": "integer",
+                        "description": "Tamanho declarado do valor.",
+                        "example": 14
+                    },
+                    "valor": {
+                        "type": "string",
+                        "description": "Conteudo do campo.",
+                        "example": "Paloma Macetko"
+                    },
+                    "filhos": {
+                        "type": "array",
+                        "description": "Blocos aninhados (so nos campos 26 e 62).",
+                        "items": {
+                            "$ref": "#/components/schemas/CampoEmv"
+                        }
+                    }
+                }
+            },
+            "RespostaDebug": {
+                "type": "object",
+                "required": [
+                    "payload",
+                    "tamanho",
+                    "crc",
+                    "campos"
+                ],
+                "properties": {
+                    "payload": {
+                        "type": "string",
+                        "description": "Payload EMV completo."
+                    },
+                    "tamanho": {
+                        "type": "integer",
+                        "description": "Numero de caracteres do payload.",
+                        "example": 133
+                    },
+                    "crc": {
+                        "type": "string",
+                        "description": "Os 4 digitos do CRC16.",
+                        "example": "0D10"
+                    },
+                    "campos": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CampoEmv"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

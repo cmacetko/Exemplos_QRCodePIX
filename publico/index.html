@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Code PIX — demonstração</title>
+<style>
+  :root {
+    --tinta: #1c1c1e;
+    --fraca: #6b6b6b;
+    --borda: #dcdce0;
+    --fundo: #f7f7f8;
+    --destaque: #0a7d68;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1rem;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--tinta); background: var(--fundo);
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  p.sub { margin: 0 0 2rem; color: var(--fraca); }
+  form {
+    background: #fff; border: 1px solid var(--borda); border-radius: 10px;
+    padding: 1.25rem; display: grid; gap: 1rem;
+    grid-template-columns: 1fr 1fr;
+  }
+  label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .35rem; }
+  input, select {
+    width: 100%; padding: .55rem .7rem; font: inherit;
+    border: 1px solid var(--borda); border-radius: 6px; background: #fff; color: var(--tinta);
+  }
+  input:focus, select:focus { outline: 2px solid var(--destaque); outline-offset: 1px; }
+  .larga { grid-column: 1 / -1; }
+  button {
+    grid-column: 1 / -1; padding: .7rem; font: inherit; font-weight: 600;
+    color: #fff; background: var(--destaque); border: 0; border-radius: 6px; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.08); }
+  #resultado { margin-top: 2rem; display: none; }
+  #resultado.visivel { display: block; }
+  .cartao {
+    background: #fff; border: 1px solid var(--borda); border-radius: 10px;
+    padding: 1.25rem; text-align: center;
+  }
+  #qr { width: 300px; max-width: 100%; height: auto; image-rendering: pixelated; }
+  h2 { font-size: .95rem; margin: 1.75rem 0 .5rem; }
+  pre {
+    background: #1c1c1e; color: #e6e6e6; padding: .9rem; border-radius: 8px;
+    overflow-x: auto; font-size: .8rem; margin: 0; text-align: left;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  pre.campos { white-space: pre; word-break: normal; }
+  .erro {
+    background: #fdecea; border: 1px solid #f5c2c0; color: #8b1a14;
+    padding: .8rem; border-radius: 8px;
+  }
+  small { color: var(--fraca); }
+  @media (max-width: 560px) { form { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>QR Code PIX estático</h1>
+  <p class="sub">Padrão EMV QR Code do BACEN, gerado em Node.js sem depender de banco.</p>
+
+  <form id="form">
+    <div class="larga">
+      <label for="chave">Chave PIX</label>
+      <input id="chave" name="chave" required value="paloma@exemplo.com.br"
+             placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória">
+      <small>Telefone é convertido para <code>+55…</code> automaticamente.</small>
+    </div>
+    <div>
+      <label for="nome">Nome do recebedor</label>
+      <input id="nome" name="nome" required maxlength="60" value="Paloma Macetko">
+      <small>Máx. 25 após limpeza</small>
+    </div>
+    <div>
+      <label for="cidade">Cidade</label>
+      <input id="cidade" name="cidade" required maxlength="40" value="Sao Paulo">
+      <small>Máx. 15 após limpeza</small>
+    </div>
+    <div>
+      <label for="valor">Valor (opcional)</label>
+      <input id="valor" name="valor" value="10,00" placeholder="deixe vazio p/ valor livre">
+    </div>
+    <div>
+      <label for="saida">Mostrar</label>
+      <select id="saida" name="saida">
+        <option value="json">QR Code + payload</option>
+        <option value="txt">só o payload</option>
+      </select>
+    </div>
+    <button type="submit">Gerar QR Code</button>
+  </form>
+
+  <section id="resultado" aria-live="polite"></section>
+</main>
+
+<script>
+const form = document.getElementById('form');
+const alvo = document.getElementById('resultado');
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+form.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const dados = Object.fromEntries(new FormData(form));
+  const saida = dados.saida;
+  alvo.className = 'visivel';
+  alvo.innerHTML = '<p>Gerando…</p>';
+
+  try {
+    if (saida === 'txt') {
+      const r = await fetch('/api/v1?' + new URLSearchParams({ ...dados, saida: 'txt' }));
+      const txt = await r.text();
+      if (!r.ok) throw new Error(JSON.parse(txt).erro || 'Falhou');
+      alvo.innerHTML = '<h2>Payload EMV</h2><pre>' + esc(txt) + '</pre>';
+      return;
+    }
+
+    const r = await fetch('/api/v1?' + new URLSearchParams({ ...dados, saida: 'json' }));
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.erro || 'Falhou');
+
+    // busca a árvore de campos para exibir junto
+    const d = await (await fetch('/api/v1/debug?' + new URLSearchParams(dados))).json();
+    const linhas = [];
+    const anda = (cs, ind) => cs.forEach((c) => {
+      linhas.push(ind + c.id + ' (' + String(c.len).padStart(2, '0') + ') ' + c.valor);
+      if (c.filhos) anda(c.filhos, ind + '    ');
+    });
+    anda(d.campos, '');
+
+    alvo.innerHTML =
+      '<div class="cartao"><img id="qr" alt="QR Code PIX gerado" width="300" height="300" src="' + j.qrcode + '"></div>'
+      + '<h2>Payload EMV (' + j.payload.length + ' caracteres · CRC ' + esc(d.crc) + ')</h2>'
+      + '<pre>' + esc(j.payload) + '</pre>'
+      + '<h2>Campo a campo</h2>'
+      + '<pre class="campos">' + esc(linhas.join('\n')) + '</pre>';
+  } catch (e) {
+    alvo.innerHTML = '<p class="erro">' + esc(e.message) + '</p>';
+  }
+});
+</script>
+</body>
+</html>

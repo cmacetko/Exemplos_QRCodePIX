@@ -1,0 +1,9 @@
+node_modules/
+npm-debug.log*
+*.png
+!publico/*.png
+.env
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

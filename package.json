@@ -1,0 +1,21 @@
+{
+  "name": "exemplos-qrcode-pix",
+  "version": "1.0.0",
+  "description": "API Node.js/Express que gera QR Code PIX estático no padrão EMV do BACEN",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test \"testes/*.teste.js\"",
+    "exemplo": "node exemplo.js"
+  },
+  "keywords": ["pix", "qrcode", "emv", "bacen", "nodejs", "express"],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "qrcode": "^1.5.3"
+  }
+}
