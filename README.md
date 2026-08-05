@@ -25,13 +25,6 @@ Para ver o gerador funcionando sem subir servidor nenhum:
 npm run exemplo
 ```
 
-E a suíte de testes (45 testes, sem dependência externa — usa o
-`node:test` embutido):
-
-```bash
-npm test
-```
-
 ---
 
 ## O endpoint
@@ -142,8 +135,8 @@ Saída real de `npm run exemplo`:
 ## As armadilhas
 
 Todas geram um QR Code **de aparência perfeita** — CRC válido, leitura
-impecável — que o banco recusa ou que cobra a coisa errada. Cada uma tem
-teste cobrindo o comportamento.
+impecável — que o banco recusa ou que cobra a coisa errada. Cada uma está
+comentada no ponto do código onde importa.
 
 **1. Telefone precisa de `+55`.** O BACEN exige E.164. Sem o prefixo, ou
 com a máscara do formulário (`(17) 99999-8888`), o QR é lido e recusado.
@@ -182,12 +175,11 @@ dinâmico, via API do seu banco ou de um PSP.
 ## Estrutura
 
 ```
-pix.js                   gerador do payload (sem dependências)
-server.js                endpoints Express
-exemplo.js               roda o gerador e imprime a saída
-publico/index.html       página de demonstração
-testes/pix.teste.js      37 testes do gerador
-testes/server.teste.js    8 testes dos endpoints
+pix.js               gerador do payload (sem dependências)
+server.js            endpoints Express
+exemplo.js           roda o gerador e imprime a saída
+publico/index.html   página de demonstração
+openapi.json         especificação OpenAPI 3.0 dos endpoints
 ```
 
 ## Licença
